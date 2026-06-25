@@ -1,6 +1,6 @@
 """
 可配置 LLM 客户端
-支持 OpenAI API、Ollama、Azure OpenAI 等兼容接口
+支持 OpenAI API、Ollama、Azure、豆包(火山引擎) 等兼容接口
 """
 
 import os
@@ -13,26 +13,97 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+# 各 LLM 提供商的默认配置
+LLM_PROVIDERS = {
+    "openai": {
+        "base_url": "https://api.openai.com/v1",
+        "default_model": "gpt-4o-mini",
+    },
+    "ollama": {
+        "base_url": "http://localhost:11434/v1",
+        "default_model": "llama3.1",
+    },
+    "azure": {
+        "base_url": None,  # 需要用户配置
+        "default_model": None,
+    },
+    "doubao": {
+        "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+        "default_model": "ep-xxxxxxxxxxxx",  # 需要替换为实际的 endpoint ID
+        "description": "豆包大模型（火山引擎），使用 Endpoint ID 作为 model 参数",
+    },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com",
+        "default_model": "deepseek-chat",
+    },
+    "qwen": {
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "default_model": "qwen-plus",
+    },
+    "glm": {
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "default_model": "glm-4-flash",
+    },
+    "moonshot": {
+        "base_url": "https://api.moonshot.cn/v1",
+        "default_model": "moonshot-v1-8k",
+    },
+}
+
+
 @dataclass
 class LLMConfig:
     """LLM 配置"""
     provider: str = "openai"
     api_key: Optional[str] = None
     base_url: Optional[str] = None
-    model: str = "gpt-4o-mini"
+    model: str = None  # 将在 __post_init__ 中设置默认值
     temperature: float = 0.7
     max_tokens: int = 2048
     timeout: int = 60
 
+    def __post_init__(self):
+        """初始化后处理，设置默认值"""
+        if self.model is None:
+            provider_config = LLM_PROVIDERS.get(self.provider, {})
+            self.model = provider_config.get("default_model", "gpt-4o-mini")
+        if self.base_url is None:
+            provider_config = LLM_PROVIDERS.get(self.provider, {})
+            self.base_url = provider_config.get("base_url", "https://api.openai.com/v1")
+
     @classmethod
     def from_env(cls) -> "LLMConfig":
         """从环境变量加载配置"""
+        provider = os.getenv("LLM_PROVIDER", "openai")
+        provider_config = LLM_PROVIDERS.get(provider, {})
+
         return cls(
-            provider=os.getenv("LLM_PROVIDER", "openai"),
+            provider=provider,
             api_key=os.getenv("LLM_API_KEY"),
-            base_url=os.getenv("LLM_BASE_URL", "https://api.openai.com/v1"),
-            model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+            base_url=os.getenv("LLM_BASE_URL") or provider_config.get("base_url"),
+            model=os.getenv("LLM_MODEL") or provider_config.get("default_model", "gpt-4o-mini"),
             temperature=float(os.getenv("LLM_TEMPERATURE", "0.7")),
+        )
+
+    @classmethod
+    def for_doubao(cls, api_key: str, endpoint_id: str, **kwargs) -> "LLMConfig":
+        """
+        创建豆包配置
+
+        Args:
+            api_key: 火山引擎 API Key
+            endpoint_id: 推理接入点 ID（如 ep-xxxxxxxxxxxx）
+            **kwargs: 其他参数（temperature, max_tokens 等）
+
+        Returns:
+            LLMConfig 实例
+        """
+        return cls(
+            provider="doubao",
+            api_key=api_key,
+            base_url=LLM_PROVIDERS["doubao"]["base_url"],
+            model=endpoint_id,
+            **kwargs
         )
 
 

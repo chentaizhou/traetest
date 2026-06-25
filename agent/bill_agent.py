@@ -1,17 +1,26 @@
 """
 电费账单智能体核心
 整合本体、LLM、异常检测，提供自然语言交互能力
+支持 TypeDB 图数据库和 MySQL 业务数据库持久化
 """
 
+import os
 import json
 from typing import List, Dict, Any, Optional, Iterator
-from datetime import datetime
+from datetime import datetime, date
 
-from ontology.bill_ontology import BillOntology, BillEntity, CustomerEntity
+from ontology.bill_ontology import BillOntology, BillEntity, CustomerEntity, UsageEntity, TariffEntity, TariffType
 from ontology.bill_ontology import AnomalyEntity, AnomalyType, Severity
 from llm.llm_client import LLMClient, LLMConfig
 from anomaly.detector import AnomalyDetector
 from parser.shaanxi_parser import ShaanxiBillParser, MockBillGenerator
+
+# MySQL 相关导入（可选）
+try:
+    from mysql.database import MySQLConfig, MySQLManager, BillRepository
+    MYSQL_AVAILABLE = True
+except ImportError:
+    MYSQL_AVAILABLE = False
 
 
 class ElectricityBillAgent:
@@ -20,18 +29,70 @@ class ElectricityBillAgent:
 
     功能：
     1. 接收并解析国网陕西电费账单
-    2. 构建电费账单本体知识库
-    3. 自然语言问答
-    4. 用电异常分析与提示
-    5. 基于本体的智能建议
+    2. 构建电费账单本体知识库（内存 + TypeDB）
+    3. 业务数据持久化到 MySQL
+    4. 自然语言问答
+    5. 用电异常分析与提示
+    6. 基于本体的智能建议
     """
 
-    def __init__(self, llm_config: Optional[LLMConfig] = None):
-        self.ontology = BillOntology()
+    def __init__(self, llm_config: Optional[LLMConfig] = None,
+                 typedb_address: str = None, typedb_database: str = None,
+                 mysql_config: Optional[MySQLConfig] = None,
+                 use_mysql: bool = None):
+        """
+        初始化智能体
+
+        Args:
+            llm_config: LLM 配置
+            typedb_address: TypeDB 服务器地址
+            typedb_database: TypeDB 数据库名称
+            mysql_config: MySQL 配置
+            use_mysql: 是否启用 MySQL（默认从环境变量读取）
+        """
+        # TypeDB 配置
+        self.typedb_address = typedb_address or os.getenv("TYPEDB_ADDRESS")
+        self.typedb_database = typedb_database or os.getenv("TYPEDB_DATABASE")
+
+        # MySQL 配置
+        self.use_mysql = use_mysql if use_mysql is not None else bool(os.getenv("MYSQL_HOST"))
+        self._mysql_manager = None
+        self._mysql_repo = None
+
+        if self.use_mysql and MYSQL_AVAILABLE:
+            self._init_mysql(mysql_config)
+
+        # 初始化本体（带 TypeDB 支持）
+        self.ontology = BillOntology(
+            typedb_address=self.typedb_address,
+            typedb_database=self.typedb_database
+        )
+
         self.parser = ShaanxiBillParser()
         self.llm = LLMClient(llm_config)
         self.detector = AnomalyDetector(self.ontology)
         self._ontology_context = self._build_ontology_context()
+
+    def _init_mysql(self, config: Optional[MySQLConfig] = None) -> bool:
+        """初始化 MySQL 连接"""
+        try:
+            self._mysql_manager = MySQLManager(config)
+            if self._mysql_manager.connect():
+                self._mysql_manager.create_tables()
+                self._mysql_repo = BillRepository(self._mysql_manager)
+                print("MySQL 连接成功，业务数据将持久化到数据库")
+                return True
+            else:
+                self.use_mysql = False
+                return False
+        except Exception as e:
+            print(f"MySQL 初始化失败: {e}")
+            self.use_mysql = False
+            return False
+
+    def _get_mysql_repo(self) -> Optional[BillRepository]:
+        """获取 MySQL 数据仓库"""
+        return self._mysql_repo if self.use_mysql else None
 
     def _build_ontology_context(self) -> str:
         """构建本体上下文描述"""
@@ -73,13 +134,35 @@ class ElectricityBillAgent:
 - 阶梯电价预警
 """
 
-    def load_mock_data(self, customer_id: str = "61010412345678", months: int = 6):
-        """加载模拟账单数据"""
+    def load_mock_data(self, customer_id: str = "61010412345678", months: int = 6) -> int:
+        """
+        加载模拟账单数据
+
+        数据将同时保存到：
+        1. 内存本体
+        2. TypeDB（如果已连接）
+        3. MySQL（如果已连接）
+
+        Args:
+            customer_id: 用户ID
+            months: 月数
+
+        Returns:
+            成功加载的账单数量
+        """
         mock_bills = MockBillGenerator.generate_bills(customer_id, months)
+
+        # 保存到内存本体和 TypeDB
         for bill_data in mock_bills:
             result = self.parser.parse_dict(bill_data)
             if result.success and result.bill:
                 self.ontology.add_bill(result.bill)
+
+        # 保存到 MySQL（如果启用）
+        mysql_count = 0
+        if self.use_mysql and self._mysql_repo:
+            mysql_count = self._mysql_repo.batch_insert_bills(mock_bills)
+
         return len(mock_bills)
 
     def parse_bill(self, bill_text: str, format_type: str = "text") -> Dict[str, Any]:

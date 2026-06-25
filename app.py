@@ -162,25 +162,123 @@ def render_sidebar():
 
         # LLM 配置
         st.markdown("#### 🔧 LLM 配置")
-        provider = st.selectbox(
+        
+        # 提供商选项（带描述）
+        provider_options = {
+            "openai": "OpenAI (GPT-4o)",
+            "doubao": "豆包 (火山引擎) - 推荐",
+            "deepseek": "DeepSeek - 超低价",
+            "qwen": "通义千问 (阿里)",
+            "glm": "智谱 GLM - 免费模型",
+            "moonshot": "Moonshot Kimi",
+            "ollama": "Ollama (本地)",
+        }
+        
+        provider_display = st.selectbox(
             "提供商",
-            ["openai", "ollama", "azure"],
-            index=0,
+            list(provider_options.values()),
+            index=1,  # 默认选中豆包
         )
-        model = st.text_input("模型", value="gpt-4o-mini")
+        provider = list(provider_options.keys())[list(provider_options.values()).index(provider_display)]
+        
+        # 根据提供商显示不同的配置提示
+        if provider == "doubao":
+            st.info("豆包配置：API Key + Endpoint ID（如 ep-xxxx）")
+            model_placeholder = "ep-xxxxxxxxxxxx"
+            model_default = os.getenv("LLM_MODEL", "ep-xxxxxxxxxxxx")
+        elif provider == "deepseek":
+            st.info("DeepSeek：新用户送 500 万 tokens")
+            model_placeholder = "deepseek-chat"
+            model_default = os.getenv("LLM_MODEL", "deepseek-chat")
+        elif provider == "glm":
+            st.info("智谱 GLM-4-flash 完全免费")
+            model_placeholder = "glm-4-flash"
+            model_default = os.getenv("LLM_MODEL", "glm-4-flash")
+        else:
+            model_placeholder = "模型名称"
+            model_default = os.getenv("LLM_MODEL", "")
+        
+        model = st.text_input("模型/Endpoint ID", value=model_default, placeholder=model_placeholder)
         api_key = st.text_input("API Key", type="password", value=os.getenv("LLM_API_KEY", ""))
+        base_url = st.text_input("Base URL (可选)", value=os.getenv("LLM_BASE_URL", ""), placeholder="自动填充")
 
         if st.button("更新配置", use_container_width=True):
             os.environ["LLM_PROVIDER"] = provider
             os.environ["LLM_MODEL"] = model
             if api_key:
                 os.environ["LLM_API_KEY"] = api_key
-            st.success("配置已更新")
+            if base_url:
+                os.environ["LLM_BASE_URL"] = base_url
+            st.success(f"配置已更新: {provider} / {model}")
             st.cache_resource.clear()
             st.rerun()
 
         st.divider()
-        st.markdown("<p style='color: #7D9B8A; font-size: 0.8rem;'>数据来源：国网陕西省电力公司<br>本体版本：v1.0</p>", unsafe_allow_html=True)
+
+        # TypeDB 图数据库配置
+        st.markdown("#### 🗄️ TypeDB 配置")
+        typedb_enabled = st.checkbox("启用 TypeDB 图数据库", value=False)
+        typedb_address = st.text_input(
+            "TypeDB 地址",
+            value=os.getenv("TYPEDB_ADDRESS", "localhost:1729"),
+            disabled=not typedb_enabled,
+        )
+        typedb_database = st.text_input(
+            "数据库名称",
+            value=os.getenv("TYPEDB_DATABASE", "electricity_bill_ontology"),
+            disabled=not typedb_enabled,
+        )
+
+        if typedb_enabled:
+            st.info(f"存储模式: TypeDB ({typedb_address}/{typedb_database})")
+        else:
+            st.info("存储模式: 内存 (仅当前会话有效)")
+
+        st.divider()
+
+        # MySQL 业务数据库配置
+        st.markdown("#### 🗃️ MySQL 配置")
+        mysql_enabled = st.checkbox("启用 MySQL 业务数据库", value=False)
+        mysql_host = st.text_input(
+            "MySQL 主机",
+            value=os.getenv("MYSQL_HOST", "localhost"),
+            disabled=not mysql_enabled,
+        )
+        mysql_port = st.text_input(
+            "端口",
+            value=os.getenv("MYSQL_PORT", "3306"),
+            disabled=not mysql_enabled,
+        )
+        mysql_user = st.text_input(
+            "用户名",
+            value=os.getenv("MYSQL_USER", "root"),
+            disabled=not mysql_enabled,
+        )
+        mysql_password = st.text_input(
+            "密码",
+            type="password",
+            value=os.getenv("MYSQL_PASSWORD", ""),
+            disabled=not mysql_enabled,
+        )
+        mysql_database = st.text_input(
+            "数据库",
+            value=os.getenv("MYSQL_DATABASE", "electricity_bill_agent"),
+            disabled=not mysql_enabled,
+        )
+
+        if mysql_enabled:
+            if st.button("连接 MySQL", use_container_width=True):
+                os.environ["MYSQL_HOST"] = mysql_host
+                os.environ["MYSQL_PORT"] = mysql_port
+                os.environ["MYSQL_USER"] = mysql_user
+                os.environ["MYSQL_PASSWORD"] = mysql_password
+                os.environ["MYSQL_DATABASE"] = mysql_database
+                st.cache_resource.clear()
+                st.rerun()
+            st.info(f"业务数据存储: MySQL ({mysql_host}:{mysql_port}/{mysql_database})")
+
+        st.divider()
+        st.markdown("<p style='color: #7D9B8A; font-size: 0.8rem;'>数据来源：国网陕西省电力公司<br>本体: TypeDB + 业务: MySQL</p>", unsafe_allow_html=True)
 
 
 # ==================== 主页面 ====================

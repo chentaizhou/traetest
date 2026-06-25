@@ -1,3 +1,7 @@
-from .llm_client import LLMClient, LLMConfig
+"""
+LLM 模块
+"""
 
-__all__ = ['LLMClient', 'LLMConfig']
+from .llm_client import LLMClient, LLMConfig, LLM_PROVIDERS
+
+__all__ = ['LLMClient', 'LLMConfig', 'LLM_PROVIDERS']

@@ -1,0 +1,240 @@
+# TypeDB Schema - 电费账单本体模型
+# Electricity Bill Ontology for TypeDB
+
+# ============================================
+# 定义实体类型 (Entity Types)
+# ============================================
+
+# 电力用户
+define
+
+customer sub entity,
+    abstract,
+    owns customer_id @key,
+    owns customer_name,
+    owns address;
+
+# 个人用户
+person-customer sub customer,
+    owns phone;
+
+# 商业用户
+business-customer sub customer,
+    owns business-type,
+    owns tax-id;
+
+# 电表
+meter sub entity,
+    owns meter_id @key,
+    owns meter_type,
+    owns install_date;
+
+# 电费账单
+bill sub entity,
+    abstract,
+    owns bill_id @key,
+    owns total_cost,
+    owns total_kwh,
+    owns issue_date,
+    owns payment_status;
+
+# 月度账单
+monthly-bill sub bill,
+    owns billing_period_start,
+    owns billing_period_end,
+    owns days,
+    owns avg_daily_kwh,
+    owns risk_score,
+    plays bill-ownership:owned,
+    plays usage-record:record,
+    plays tariff-application:applied;
+
+# 电价规则
+tariff sub entity,
+    abstract,
+    owns tariff_id @key,
+    owns tariff_type;
+
+# 阶梯电价
+step-tariff sub tariff,
+    owns tier1_limit,
+    owns tier1_price,
+    owns tier2_limit,
+    owns tier2_price,
+    owns tier3_price,
+    owns effective_date,
+    plays tariff-application:tariff;
+
+# 峰谷电价
+time-of-use-tariff sub tariff,
+    owns peak_price,
+    owns valley_price,
+    owns flat_price,
+    owns peak_start_hour,
+    owns peak_end_hour,
+    owns valley_start_hour,
+    owns valley_end_hour,
+    plays tariff-application:tariff;
+
+# 用电量记录
+usage sub entity,
+    abstract,
+    owns usage_id @key,
+    owns kwh,
+    owns period_type;
+
+# 峰值用电
+peak-usage sub usage,
+    owns kwh as usage_kwh,
+    plays usage-record:peak;
+
+# 谷值用电
+valley-usage sub usage,
+    owns kwh as usage_kwh,
+    plays usage-record:valley;
+
+# 平值用电
+flat-usage sub usage,
+    owns kwh as usage_kwh,
+    plays usage-record:flat;
+
+# 用电异常
+anomaly sub entity,
+    owns anomaly_id @key,
+    owns anomaly_type,
+    owns severity,
+    owns description,
+    owns detected_at,
+    owns expected_value,
+    owns actual_value,
+    owns suggestion,
+    plays anomaly-detection:detected;
+
+# 用电设备
+appliance sub entity,
+    owns appliance_id @key,
+    owns appliance_name,
+    owns category,
+    owns power_rating,
+    owns quantity,
+    owns daily_hours,
+    owns room,
+    plays appliance-usage:device;
+
+# 智能洞察
+insight sub entity,
+    owns insight_id @key,
+    owns category,
+    owns title,
+    owns description,
+    owns action,
+    owns confidence,
+    plays insight-generation:generated;
+
+# ============================================
+# 定义关系类型 (Relation Types)
+# ============================================
+
+# 账单归属关系
+bill-ownership sub relation,
+    relates owner,
+    relates owned;
+
+# 用电量记录关系
+usage-record sub relation,
+    relates record,
+    relates peak,
+    relates valley,
+    relates flat;
+
+# 电价应用关系
+tariff-application sub relation,
+    relates applied,
+    relates tariff;
+
+# 异常检测关系
+anomaly-detection sub relation,
+    relates detected,
+    relates bill;
+
+# 设备用电关系
+appliance-usage sub relation,
+    relates device,
+    relates usage;
+
+# 洞察生成关系
+insight-generation sub relation,
+    relates generated,
+    relates bill;
+
+# ============================================
+# 定义属性 (Attributes)
+# ============================================
+
+# 基础属性
+customer_id sub attribute, value string;
+customer_name sub attribute, value string;
+address sub attribute, value string;
+phone sub attribute, value string;
+business-type sub attribute, value string;
+tax-id sub attribute, value string;
+
+meter_id sub attribute, value string;
+meter_type sub attribute, value string;
+install_date sub attribute, value datetime;
+
+bill_id sub attribute, value string;
+total_cost sub attribute, value double;
+total_kwh sub attribute, value double;
+issue_date sub attribute, value datetime;
+payment_status sub attribute, value string;
+
+billing_period_start sub attribute, value datetime;
+billing_period_end sub attribute, value datetime;
+days sub attribute, value long;
+avg_daily_kwh sub attribute, value double;
+risk_score sub attribute, value double;
+
+tariff_id sub attribute, value string;
+tariff_type sub attribute, value string;
+
+tier1_limit sub attribute, value double;
+tier1_price sub attribute, value double;
+tier2_limit sub attribute, value double;
+tier2_price sub attribute, value double;
+tier3_price sub attribute, value double;
+effective_date sub attribute, value datetime;
+
+peak_price sub attribute, value double;
+valley_price sub attribute, value double;
+flat_price sub attribute, value double;
+peak_start_hour sub attribute, value long;
+peak_end_hour sub attribute, value long;
+valley_start_hour sub attribute, value long;
+valley_end_hour sub attribute, value long;
+
+usage_id sub attribute, value string;
+usage_kwh sub attribute, value double;
+period_type sub attribute, value string;
+
+anomaly_id sub attribute, value string;
+anomaly_type sub attribute, value string;
+severity sub attribute, value string;
+description sub attribute, value string;
+detected_at sub attribute, value datetime;
+expected_value sub attribute, value double;
+actual_value sub attribute, value double;
+suggestion sub attribute, value string;
+
+appliance_id sub attribute, value string;
+appliance_name sub attribute, value string;
+category sub attribute, value string;
+power_rating sub attribute, value double;
+quantity sub attribute, value long;
+daily_hours sub attribute, value double;
+room sub attribute, value string;
+
+insight_id sub attribute, value string;
+title sub attribute, value string;
+action sub attribute, value string;
+confidence sub attribute, value double;
