@@ -1,0 +1,78 @@
+# 本体驱动的电费账单智能体配置
+
+app:
+  name: "电费账单智能体"
+  version: "1.0.0"
+  description: "基于本体驱动的国网陕西电费账单分析与问答系统"
+
+ontology:
+  namespace: "http://electricity-bill-ontology.org/"
+  classes:
+    - Customer
+    - Bill
+    - ElectricityUsage
+    - Tariff
+    - Anomaly
+    - Appliance
+    - TimePeriod
+  relations:
+    - hasBill
+    - hasUsage
+    - appliesTariff
+    - detectedAnomaly
+    - containsAppliance
+
+llm:
+  provider: "${LLM_PROVIDER}"
+  api_key: "${LLM_API_KEY}"
+  base_url: "${LLM_BASE_URL}"
+  model: "${LLM_MODEL}"
+  temperature: 0.7
+  max_tokens: 2048
+
+parser:
+  supported_formats:
+    - pdf
+    - image
+    - text
+    - csv
+  shaanxi_grid:
+    name: "国网陕西省电力公司"
+    bill_fields:
+      - customer_id
+      - customer_name
+      - address
+      - billing_period
+      - total_kwh
+      - total_cost
+      - peak_kwh
+      - valley_kwh
+      - flat_kwh
+      - tier1_kwh
+      - tier2_kwh
+      - tier3_kwh
+      - tier1_cost
+      - tier2_cost
+      - tier3_cost
+      - previous_balance
+      - current_balance
+      - payment_due
+
+anomaly:
+  detection_rules:
+    - name: "sudden_spike"
+      description: "用电量突增超过50%"
+      threshold: 1.5
+      severity: "high"
+    - name: "sudden_drop"
+      description: "用电量突降超过40%"
+      threshold: 0.6
+      severity: "medium"
+    - name: "tier_exceeded"
+      description: "进入高阶梯电价"
+      threshold: 0.8
+      severity: "medium"
+    - name: "seasonal_anomaly"
+      description: "与同期历史相比异常"
+      threshold: 2.0
+      severity: "low"
